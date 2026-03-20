@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: nivkh_mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-admin123}
+      MONGO_INITDB_DATABASE: nivkh_corpus
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - nivkh_network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: nivkh_app
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_USER: ${MONGO_USER:-admin}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-admin123}
+      MONGO_HOST: mongodb
+      MONGO_PORT: 27017
+      PYTHONUNBUFFERED: 1
+    ports:
+      - "8000:8000"
+    volumes:
+      # Для разработки монтируем только нужные папки
+      - ./backend:/app/backend
+      - ./frontend:/app/frontend
+      - ./main.py:/app/main.py
+      # Для данных используем тома
+      - extractor_input:/app/backend/extractor/Input
+      - extractor_output:/app/backend/extractor/Output
+      - extractor_rules:/app/backend/extractor/Rules
+    networks:
+      - nivkh_network
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  mongodb_data:
+    name: nivkh_mongodb_data
+  extractor_input:
+    name: nivkh_extractor_input
+  extractor_output:
+    name: nivkh_extractor_output
+  extractor_rules:
+    name: nivkh_extractor_rules
+
+networks:
+  nivkh_network:
+    name: nivkh_network
+    driver: bridge

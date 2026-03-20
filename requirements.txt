@@ -1,0 +1,8 @@
+fastapi
+pathlib
+uvicorn
+pyyaml
+svgling
+pandas
+pymongo
+dotenv
